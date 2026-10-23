@@ -1,7 +1,5 @@
 # qr-share-rust
 
-[![Rust CI](https://github.com/sqskse/qr-share-rust/actions/workflows/ci.yml/badge.svg)](https://github.com/sqskse/qr-share-rust/actions/workflows/ci.yml)
-
 Обмен файлами между ПК и телефоном по локальному Wi-Fi через QR-код. 
 Без облака, проводов и аккаунтов — только терминал, QR-код и браузер.
 
