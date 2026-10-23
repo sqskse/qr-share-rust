@@ -1,0 +1,13 @@
+[package]
+name = "qrshare"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+clap = { version = "4", features = ["derive"] }
+tiny_http = "0.12"
+local-ip-address = "0.6"
+qr2term = "0.3"
+mime_guess = "2"
+ctrlc = "3"
+multipart = "0.18"
