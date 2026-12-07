@@ -99,7 +99,7 @@ fn print_menu(state: &MenuState) {
     let ip_str = state.ip.clone().unwrap_or_else(|| "(not set)".to_string());
     let files_count = state.files.lock().unwrap().len();
     println!();
-    println!("=== share ===");
+    println!("=== qrshare ===");
     println!("IP:    {}", ip_str);
     println!("Files: {}", files_count);
     println!();
@@ -185,7 +185,7 @@ fn add_files_interactive(files: &Arc<Mutex<Vec<PathBuf>>>) {
             }
         }
         println!();
-        println!("Enter path to add (5 — done, 0 — clear list):");
+        println!("Enter path to add (empty or 5 - done, 0 - clear list):");
         print!("> ");
         std::io::stdout().flush().ok();
 
@@ -212,11 +212,20 @@ fn add_files_interactive(files: &Arc<Mutex<Vec<PathBuf>>>) {
             continue;
         }
         let count = expanded.len();
+        let mut added = 0;
         {
             let mut guard = files.lock().unwrap();
-            guard.extend(expanded);
+            for f in expanded {
+                if !guard.contains(&f) {
+                    guard.push(f);
+                    added += 1;
+                }
+            }
         }
-        println!("Added {} file(s).", count);
+        println!("Added {} file(s).", added);
+        if added < count {
+            println!("{} already in the list.", count - added);
+        }
     }
 }
 
@@ -244,10 +253,16 @@ fn expand(paths: Vec<PathBuf>) -> Vec<PathBuf> {
 fn run_server(state: &MenuState) {
     let ip = match &state.ip {
         Some(i) => i.clone(),
-        None => {
-            println!("Select IP first (option 1).");
-            return;
-        }
+        None => match list_ip_choices().first() {
+            Some((_, v4)) => {
+                println!("IP not selected, using {}", v4);
+                v4.to_string()
+            }
+            None => {
+                println!("No network interfaces found. Select IP manually (option 1).");
+                return;
+            }
+        },
     };
     let url = format!("http://{}:{}", ip, state.port);
 
@@ -269,6 +284,9 @@ fn run_server(state: &MenuState) {
     println!();
     qr2term::print_qr(&url).expect("Failed to render QR");
     println!();
+    if state.files.lock().map(|f| f.is_empty()).unwrap_or(true) {
+        println!("No files selected - the phone page will only show the upload form.");
+    }
     println!("Uploads go to: {}", state.upload_dir.display());
     println!("Press Ctrl+C to stop server and return to menu.");
     println!();
@@ -494,8 +512,20 @@ fn sanitize_filename(name: &str) -> String {
     let name = name.trim_start_matches('.');
     let name = name.replace(['\0', '\r', '\n'], "");
     let name = name.trim();
+    // Windows silently drops trailing dots and spaces, which could
+    // produce an unexpected or empty file name.
+    let name = name.trim_end_matches(['.', ' ']);
     if name.is_empty() {
-        "upload.bin".to_string()
+        return "upload.bin".to_string();
+    }
+    // Reserved device names (CON, NUL, COM1, ...) cannot be created as files.
+    let stem = name.split('.').next().unwrap_or(name).to_ascii_uppercase();
+    let reserved = matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        || (stem.len() == 4
+            && (stem.starts_with("COM") || stem.starts_with("LPT"))
+            && stem.as_bytes()[3].is_ascii_digit());
+    if reserved {
+        format!("_{}", name)
     } else {
         name.to_string()
     }
